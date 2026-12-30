@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+.idea/
+.vscode/
+*.iml
+*.log

@@ -1,0 +1,102 @@
+import { StrictMode, useCallback, useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { ApiError, listAccounts, type Account, type Session } from './api/client'
+import { Brand } from './components/Brand'
+import { RequestError } from './components/RequestError'
+import { Accounts } from './features/accounts/Accounts'
+import { SignIn } from './features/auth/SignIn'
+import { TransferPreview } from './features/transfers/TransferPreview'
+import './styles.css'
+
+const emptyDraft = { sourceId: '', destinationId: '', amount: '' }
+
+function Workspace({ session, signOut, expire, draft, setDraft }: {
+  session: Session
+  signOut: () => void
+  expire: () => void
+  draft: typeof emptyDraft
+  setDraft: (draft: typeof emptyDraft) => void
+}) {
+  const [attempt, setAttempt] = useState(0)
+  const [state, setState] = useState<{ accounts: Account[] } | { error: unknown }>()
+  const location = useLocation()
+
+  useEffect(() => {
+    const abort = new AbortController()
+    listAccounts(session.accessToken, abort.signal).then(
+      (accounts) => { if (!abort.signal.aborted) setState({ accounts }) },
+      (error: unknown) => {
+        if (abort.signal.aborted) return
+        if (error instanceof ApiError && error.status === 401) expire()
+        else setState({ error })
+      },
+    )
+    return () => abort.abort()
+  }, [session.accessToken, attempt, expire])
+
+  if (!['/accounts', '/transfers/new'].includes(location.pathname)) return <Navigate to="/accounts" replace />
+
+  return (
+    <div className="workspace">
+      <a className="skip-link" href="#content">Skip to content</a>
+      <aside className="sidebar">
+        <Brand />
+        <nav aria-label="Workspace">
+          <NavLink to="/accounts">Accounts</NavLink>
+          <NavLink to="/transfers/new">Transfer preview</NavLink>
+        </nav>
+        <div className="sidebar-footer">
+          <span>{session.role.toLowerCase()} · Demo</span>
+          <button className="sign-out" onClick={signOut}>Sign out</button>
+        </div>
+      </aside>
+      <main className="workspace-main" id="content" tabIndex={-1}>
+        {!state && <div role="status" className="surface">Loading accounts…</div>}
+        {state && 'error' in state && (
+          <div className="surface"><RequestError error={state.error} /><button className="secondary" onClick={() => { setState(undefined); setAttempt(attempt + 1) }}>Retry</button></div>
+        )}
+        {state && 'accounts' in state && (
+          <Routes>
+            <Route path="/accounts" element={<Accounts accounts={state.accounts} />} />
+            <Route path="/transfers/new" element={<TransferPreview accounts={state.accounts} draft={draft} onDraft={setDraft} />} />
+          </Routes>
+        )}
+      </main>
+    </div>
+  )
+}
+
+function App() {
+  const [session, setSession] = useState<Session>()
+  const [expired, setExpired] = useState(false)
+  const [draftOwner, setDraftOwner] = useState('')
+  const [draft, setDraft] = useState(emptyDraft)
+  const expire = useCallback(() => {
+    setExpired(true)
+    setSession(undefined)
+  }, [])
+
+  useEffect(() => {
+    if (!session) return
+    const timer = window.setTimeout(expire, session.expiresIn * 1000)
+    return () => window.clearTimeout(timer)
+  }, [session, expire])
+
+  return session ? (
+    <Workspace session={session} expire={expire} draft={draft} setDraft={setDraft}
+      signOut={() => { setSession(undefined); setDraft(emptyDraft); setExpired(false) }} />
+  ) : (
+    <Routes>
+      <Route path="/sign-in" element={<SignIn onSignIn={(value, email) => {
+        if (email !== draftOwner) setDraft(emptyDraft)
+        setDraftOwner(email)
+        setExpired(false)
+        setSession(value)
+      }} expired={expired} />} />
+      <Route path="*" element={<Navigate to="/sign-in" replace />} />
+    </Routes>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>)

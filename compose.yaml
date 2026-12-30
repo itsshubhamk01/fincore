@@ -1,0 +1,19 @@
+name: fincore
+services:
+  postgres:
+    image: postgres:17.10-alpine
+    environment:
+      POSTGRES_DB: fincore
+      POSTGRES_USER: ${DB_USER:-fincore}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-fincore-local-demo}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  postgres-data:
