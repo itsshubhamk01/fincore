@@ -1,0 +1,12 @@
+{
+    "accounts": 15,
+    "transfers": 15,
+    "totalOpening": 1850.00,
+    "ledgerEntries": 16,
+    "schemaVersion": 7,
+    "totalAvailable": 1850.00,
+    "accountMismatches": [
+    ],
+    "transferMismatches": [
+    ]
+}

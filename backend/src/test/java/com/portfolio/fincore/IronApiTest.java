@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @org.testcontainers.junit.jupiter.Testcontainers
 @org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability
+@org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @ActiveProfiles({"demo", "kafka", "metrics"})
@@ -202,8 +203,8 @@ class IronApiTest {
         jdbc.execute("ALTER TABLE ledger_entries ADD CONSTRAINT " + constraint +
             " CHECK (account_id <> '" + target + "'::uuid) NOT VALID");
         try {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> submit(alice, key, source, target, "100", 201))
-                .hasRootCauseInstanceOf(org.postgresql.util.PSQLException.class);
+            org.assertj.core.api.Assertions.assertThat(submit(alice, key, source, target, "100", 500).get("code").asText())
+                .isEqualTo("STORAGE_ERROR");
             org.assertj.core.api.Assertions.assertThat(balance(source)).isEqualByComparingTo("150.00");
             org.assertj.core.api.Assertions.assertThat(balance(target)).isEqualByComparingTo("0.00");
             Integer count = jdbc.queryForObject("SELECT count(*) FROM transfer_requests WHERE idempotency_key = ?", Integer.class, key);
@@ -285,9 +286,9 @@ class IronApiTest {
     private String fixtureAccount(String owner, String amount) {
         String id = java.util.UUID.randomUUID().toString();
         jdbc.update("""
-            INSERT INTO accounts (id, owner_id, account_number, currency, available_balance, status)
-            VALUES (?::uuid, ?::uuid, '79' || lpad(nextval('demo_account_number')::text, 14, '0'), 'INR', ?::numeric, 'ACTIVE')
-            """, id, owner, amount);
+            INSERT INTO accounts (id, owner_id, account_number, currency, available_balance, opening_balance, status)
+            VALUES (?::uuid, ?::uuid, '79' || lpad(nextval('demo_account_number')::text, 14, '0'), 'INR', ?::numeric, ?::numeric, 'ACTIVE')
+            """, id, owner, amount, amount);
         return id;
     }
 

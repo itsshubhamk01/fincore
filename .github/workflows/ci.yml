@@ -51,6 +51,20 @@ jobs:
           done
           cd frontend
           npm test
+      - name: Build tagged release images
+        run: |
+          docker build -t fincore-api:${GITHUB_SHA} backend
+          docker build -t fincore-web:${GITHUB_SHA} frontend
+      - name: Smoke tagged release
+        shell: bash
+        run: |
+          export JWT_SIGNING_KEY="$(openssl rand -base64 32)"
+          export FINCORE_IMAGE_TAG="$GITHUB_SHA"
+          export FINCORE_API_PORT=18080
+          release=(docker compose -f compose.yaml -f compose.demo.yaml --profile events)
+          trap '"${release[@]}" stop frontend api' EXIT
+          "${release[@]}" up -d --no-build --wait api frontend
+          curl --fail --silent http://127.0.0.1:4173/actuator/health
       - name: Publish test traces
         if: failure()
         uses: actions/upload-artifact@v4

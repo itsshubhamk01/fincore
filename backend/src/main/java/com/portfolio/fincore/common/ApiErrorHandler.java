@@ -23,6 +23,12 @@ class ApiErrorHandler {
         return ResponseEntity.badRequest().body(ApiError.from(request, "INVALID_INPUT", "Check the request fields."));
     }
 
+    @ExceptionHandler(org.springframework.dao.DataAccessException.class)
+    ResponseEntity<ApiError> storageUnavailable(HttpServletRequest request) {
+        return ResponseEntity.internalServerError()
+            .body(ApiError.from(request, "STORAGE_ERROR", "FinCore could not save or read this request."));
+    }
+
     @ExceptionHandler(NoResourceFoundException.class)
     ResponseEntity<ApiError> notFound(HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)

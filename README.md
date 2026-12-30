@@ -1,12 +1,12 @@
 # FinCore
 
-FinCore is a simulated banking and payment processing engine built with Java 21, Spring Boot 3.5, PostgreSQL, and React with TypeScript. **Platinum local checks passed.** The demo supports registration, account opening, internal transfers, statements and transaction details with the supplied FinCore icons.
+FinCore is a simulated banking and payment processing engine built with Java 21, Spring Boot 3.5, PostgreSQL, and React with TypeScript. The website supports fictional customer registration, account opening, idempotent internal transfers, statements, transaction details, risk review and compensating reversals. It uses the supplied FinCore icons.
 
-See the [architecture](docs/architecture.md), [API contract](docs/api.md), and [milestone plan](PLAN.md).
+See the [architecture](docs/architecture.md), [API contract](docs/api.md), [deployment runbook](docs/deployment.md), [threat model](docs/security.md), and [milestone plan](PLAN.md).
 
-![FinCore showing the persisted Alice demo balance](docs/screenshots/iron-accounts.png)
+![FinCore showing the persisted Alice demo balance](docs/screenshots/accounts.png)
 
-[View the sign-in screen](docs/screenshots/iron-sign-in.png).
+[Watch the demo recording](docs/screenshots/fincore-demo.webm) · [Transaction details](docs/screenshots/transaction.png) · [Review desk](docs/screenshots/review-desk.png)
 
 ## Run locally
 
@@ -31,7 +31,21 @@ unset key
 docker compose up -d --wait postgres
 ```
 
-Keep the existing `.env` on subsequent runs to retain the local configuration. Open two terminals from the repository root.
+Keep the existing `.env` on subsequent runs to retain the local configuration.
+
+### Run the complete Docker demo
+
+```sh
+docker compose -f compose.yaml -f compose.demo.yaml --profile events up -d --build --wait
+```
+
+Open the [containerized website](http://127.0.0.1:4173). To stop the release and retain its data, run `docker compose -f compose.yaml -f compose.demo.yaml --profile events down`.
+
+If port 8080 is occupied, set `FINCORE_API_PORT=18080` before starting Compose. The containerized website still uses port 4173. To use Vite with that API, set `FINCORE_DEV_API_URL=http://127.0.0.1:18080` in the Vite terminal.
+
+### Run the developer servers
+
+For Vite development with a host-run API, stop the containerized API if it owns port 8080, then open two terminals from the repository root.
 
 | Terminal | PowerShell | Bash |
 | --- | --- | --- |
@@ -40,12 +54,12 @@ Keep the existing `.env` on subsequent runs to retain the local configuration. O
 
 | Local service | Address |
 | --- | --- |
-| Demo web app | [127.0.0.1:5173](http://127.0.0.1:5173) |
+| Vite development app | [127.0.0.1:5173](http://127.0.0.1:5173) |
 | API health | [127.0.0.1:8080/actuator/health](http://127.0.0.1:8080/actuator/health) |
 | Swagger UI | [127.0.0.1:8080/swagger-ui.html](http://127.0.0.1:8080/swagger-ui.html) |
 | PostgreSQL | `127.0.0.1:55432` |
 
-Stop the API and web terminals with Ctrl+C, then run `docker compose down` from the root to stop PostgreSQL. Compose retains the named database volume.
+Stop the API and web terminals with Ctrl+C, then run `docker compose --profile events down` from the root to stop PostgreSQL and Kafka. Compose retains the named database volume.
 
 ## Demo walkthrough
 
@@ -103,6 +117,10 @@ PostgreSQL applied V5 and V6. Ten backend tests passed, including consumer dedup
 
 The fresh PostgreSQL and Kafka Testcontainers suite passed 11 integration tests, including live Kafka delivery and Prometheus exposition. Lockfile install, type checks, production build and all four browser checks passed. Prometheus scraped the API, Grafana loaded the six dashboard panels, and the 100-request read benchmark recorded zero errors and 26.65 ms p95. See [operations and workload details](docs/operations.md). The GitHub Actions workflow is committed. A hosted CI run remains pending because the local repository has no configured remote.
 
-## Roadmap
+## Diamond verification
 
-Diamond adds the full container demo, staging and portfolio evidence.
+The API and frontend images built from source and ran as non-root users. The full Docker release started with PostgreSQL, Kafka, Prometheus and Grafana. Migration V7 applied against both a fresh test database and the existing demo database. All 11 backend tests and four browser tests passed, including the browser suite against the release on port 4173. The release served the supplied SVGs, returned HTTP 413 for oversized requests, and kept the metrics endpoint behind the website proxy.
+
+The recorded flow shows a completed transfer, retry using the same key after a lost response, its paired ledger entries, risk review and a compensating reversal. The reversal restored Alice and Bob to their seeded balances. The [reconciliation sample](docs/reconciliation-example.json) shows 15 transfers, 16 ledger entries and zero account or transfer mismatches. To reproduce it, follow the [deployment runbook](docs/deployment.md#reconciliation).
+
+The [deployment runbook](docs/deployment.md) covers private staging, upgrades, backups and recovery. Hosted staging and the hosted GitHub Actions run remain pending. The local repository has no GitHub remote or configured hosting target.
