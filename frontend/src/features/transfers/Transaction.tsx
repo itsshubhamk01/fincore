@@ -5,7 +5,7 @@ import { Icon } from '../../components/Icon'
 import { RequestError } from '../../components/RequestError'
 import { formatMoney } from '../accounts/Accounts'
 
-export function Transaction({ token }: { token: string }) {
+export function Transaction({ token, backTo }: { token: string; backTo: string }) {
   const { id } = useParams()
   const [transfer, setTransfer] = useState<Transfer>()
   const [error, setError] = useState<unknown>()
@@ -20,12 +20,13 @@ export function Transaction({ token }: { token: string }) {
 
   return <>
     <header className="page-header"><div><Icon name="14_receipt" /><h1>Transaction details</h1></div>
-      <Link className="secondary" to="/accounts">Back to accounts</Link></header>
+      <Link className="secondary" to={backTo}>{backTo === "/review" ? "Back to review desk" : "Back to accounts"}</Link></header>
     {error != null ? <RequestError error={error} /> : !transfer ? <p role="status">Loading transaction…</p> :
       <section className="surface" aria-label="Transfer record">
         <h2>{formatMoney(transfer.amount)} <span className="chip">{transfer.status}</span></h2>
         <dl className="review">
           <dt>Transfer reference</dt><dd>{transfer.transferId}</dd>
+          {transfer.reversalOf && <><dt>Original transfer</dt><dd><Link to={'/transfers/' + transfer.reversalOf}>{transfer.reversalOf}</Link></dd></>}
           <dt>Source</dt><dd>{transfer.sourceId}</dd>
           <dt>Destination</dt><dd>{transfer.destinationId}</dd>
           <dt>Status timeline</dt><dd>{new Date(transfer.createdAt).toLocaleString()} · {transfer.status}</dd>

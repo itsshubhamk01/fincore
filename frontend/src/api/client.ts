@@ -58,6 +58,7 @@ export type Transfer = {
   status: 'COMPLETED' | 'REJECTED'
   rejectionCode: string | null
   createdAt: string
+  reversalOf: string | null
   entries: { accountId: string; side: 'DEBIT' | 'CREDIT'; amount: string }[]
 }
 
@@ -96,5 +97,33 @@ export function getStatement(token: string, id: string, filter: { page: number; 
   if (filter.through) query.set('through', filter.through)
   return request<StatementPage>('/api/accounts/' + encodeURIComponent(id) + '/transactions?' + query, {
     headers: { Authorization: 'Bearer ' + token }, signal,
+  })
+}
+
+export type RiskFlag = { id: string; transferId: string; ruleCode: string; reviewStatus: string; createdAt: string }
+export type AuditRow = { id: string; actorId: string | null; action: string; objectId: string; occurredAt: string }
+export type ReviewPage<T> = { items: T[]; hasNext: boolean }
+
+function reviewerGet<T>(token: string, path: string, query: URLSearchParams, signal: AbortSignal) {
+  return request<T>(path + '?' + query, { headers: { Authorization: 'Bearer ' + token }, signal })
+}
+
+export function riskFlags(token: string, status: string, page: number, signal: AbortSignal) {
+  return reviewerGet<ReviewPage<RiskFlag>>(token, '/api/admin/risk-flags', new URLSearchParams({ status, page: String(page) }), signal)
+}
+
+export function auditEvents(token: string, objectId: string, page: number, signal: AbortSignal) {
+  const query = new URLSearchParams({ page: String(page) })
+  if (objectId) query.set('objectId', objectId)
+  return reviewerGet<ReviewPage<AuditRow>>(token, '/api/admin/audit-events', query, signal)
+}
+
+export function reviewRisk(token: string, id: string) {
+  return post<RiskFlag>('/api/admin/risk-flags/' + encodeURIComponent(id) + '/review', {}, { Authorization: 'Bearer ' + token })
+}
+
+export function reverseTransfer(token: string, draft: { id: string; key: string; reason: string }) {
+  return post<Transfer>('/api/admin/transfers/' + encodeURIComponent(draft.id) + '/reverse', { reason: draft.reason }, {
+    Authorization: 'Bearer ' + token, 'Idempotency-Key': draft.key,
   })
 }

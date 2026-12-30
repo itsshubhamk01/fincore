@@ -27,7 +27,7 @@ export function SignIn({ onSignIn, expired }: { onSignIn: (session: Session, ema
     }
   }
 
-  function fillDemo(name: 'alice' | 'bob') {
+  function fillDemo(name: 'alice' | 'bob' | 'reviewer') {
     setEmail(name + '@demo.example')
     setPassword('DemoBank!2026')
     setError(undefined)
@@ -50,10 +50,11 @@ export function SignIn({ onSignIn, expired }: { onSignIn: (session: Session, ema
           <Icon name="16_padlock" />
           <h2>Sign in</h2>
           {location.state?.registered && <p className="notice" role="status">Profile created. Sign in to open an account.</p>}
-          <p className="muted">Choose Alice or Bob to fill in demo credentials.</p>
+          <p className="muted">Choose a demo user to fill in their credentials.</p>
           <div className="demo-buttons">
             <button type="button" className="secondary" disabled={busy} onClick={() => fillDemo('alice')}>Use Alice</button>
             <button type="button" className="secondary" disabled={busy} onClick={() => fillDemo('bob')}>Use Bob</button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => fillDemo('reviewer')}>Use reviewer</button>
           </div>
           {expired && <p className="notice" role="status">Your session expired. Sign in again to continue.</p>}
           {error != null && <RequestError error={error} />}

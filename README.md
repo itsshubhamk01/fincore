@@ -1,6 +1,6 @@
 # FinCore
 
-FinCore is a simulated banking and payment processing engine built with Java 21, Spring Boot 3.5, PostgreSQL, and React with TypeScript. **Silver is complete.** The demo supports registration, account opening, internal transfers, statements and transaction details with the supplied FinCore icons.
+FinCore is a simulated banking and payment processing engine built with Java 21, Spring Boot 3.5, PostgreSQL, and React with TypeScript. **Gold is complete.** The demo supports registration, account opening, internal transfers, statements and transaction details with the supplied FinCore icons.
 
 See the [architecture](docs/architecture.md), [API contract](docs/api.md), and [milestone plan](PLAN.md).
 
@@ -64,6 +64,12 @@ docker compose exec -T postgres psql -U fincore -d fincore \
   -c 'SELECT right(account_number, 4) AS account_suffix, available_balance, currency FROM accounts ORDER BY id'
 ```
 
+## Reviewer and event delivery
+
+Start the local broker with `docker compose --profile events up -d --wait kafka`. Use `SPRING_PROFILES_ACTIVE=demo,kafka` in the API terminal (`$env:SPRING_PROFILES_ACTIVE = 'demo,kafka'` in PowerShell). Sign in with **Use reviewer** or `reviewer@demo.example` and the demo password. A completed transfer of INR 100.00 or more enters the risk queue after Kafka delivery. Review its flag, filter audit by transfer ID, then use the same ID and a reason to create a compensating reversal.
+
+During a broker outage the API keeps accepting transfers and records undelivered events in PostgreSQL. Restart the broker, watch the review queue, and verify the outbox rows acquire a publication timestamp. Duplicate delivery is harmless because the consumer records each event ID in the same transaction as its audit and risk changes.
+
 ## Tests
 
 - Backend from `backend/` with the demonstration database running. Run `./mvnw verify` or `.\mvnw.cmd verify`. Tests exercise the Spring REST endpoints against PostgreSQL.
@@ -89,6 +95,10 @@ The UI uses SVGs supplied in the FinCore icon archive. Bronze introduced the ide
 
 PostgreSQL applied V4. All 9 backend tests passed. Two competing debits on an isolated account produced one completion and one rejection. A forced credit-ledger failure rolled back both balances and released the request key. An identical replay returned the same transfer, equivalent decimal input matched the original hash, and a changed amount returned HTTP 409. All 3 Edge tests passed, including retry with the same key after a committed response was dropped. The packaged API and frontend build succeeded.
 
+## Gold verification
+
+PostgreSQL applied V5 and V6. Ten backend tests passed, including consumer deduplication, reviewer-only reversal, replay of a reversal and preservation of the original ledger. Four Edge smoke tests passed. With Kafka unavailable, a live INR 100.00 transfer completed and its outbox row remained pending. After the broker recovered, the flag appeared, was reviewed, and a compensating reversal restored Alice to INR 1,000.00 and Bob to INR 250.00.
+
 ## Roadmap
 
-Gold adds Kafka delivery, risk review, auditing and reversals. Platinum adds integration and operational verification. Diamond adds the full container demo, staging and portfolio evidence.
+Platinum adds integration and operational verification. Diamond adds the full container demo, staging and portfolio evidence.

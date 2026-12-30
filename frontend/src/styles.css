@@ -126,3 +126,8 @@ table caption { text-align: left; font-weight: 650; margin-block: .5rem; }
 th, td { text-align: left; padding: .75rem .5rem; border-bottom: 1px solid var(--line); }
 .pagination { margin-top: 1rem; }
 button:disabled { cursor: not-allowed; }
+
+.operations-panel { margin-bottom: 1rem; }
+.operations-panel select { margin-block: .5rem; }
+.operations-panel .notice { margin-top: 1rem; }
+.operations-panel .notice p { overflow-wrap: anywhere; }

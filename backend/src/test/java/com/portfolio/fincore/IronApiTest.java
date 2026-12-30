@@ -35,6 +35,7 @@ class IronApiTest {
     @Autowired ObjectMapper json;
     @Autowired JwtEncoder encoder;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired com.portfolio.fincore.operations.TransferEvents events;
 
     @DynamicPropertySource
     static void signingKey(DynamicPropertyRegistry properties) {
@@ -199,6 +200,44 @@ class IronApiTest {
         }
         submit(alice, key, source, target, "100", 201);
         org.assertj.core.api.Assertions.assertThat(balance(source)).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void goldDeduplicatesEventsAndReversesWithReviewerOnly() throws Exception {
+        String alice = bearer("alice@demo.example");
+        String reviewer = bearer("reviewer@demo.example");
+        String source = "20000000-0000-4000-8000-000000000001";
+        String target = "20000000-0000-4000-8000-000000000002";
+        String id = submit(alice, "gold-original", source, target, "100", 201).get("transferId").asText();
+        String payload = jdbc.queryForObject("SELECT payload::text FROM outbox_events WHERE aggregate_id = ?::uuid",
+            String.class, id);
+        events.consume(payload);
+        events.consume(payload);
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM risk_flags WHERE transfer_id = ?::uuid", Integer.class, id)).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM audit_events WHERE object_id = ?::uuid AND action = 'TRANSFER_EVENT_CONSUMED'
+            """, Integer.class, id)).isEqualTo(1);
+        mvc.perform(get("/api/admin/risk-flags").header(HttpHeaders.AUTHORIZATION, alice)).andExpect(status().isForbidden());
+        var reverse = "/api/admin/transfers/" + id + "/reverse";
+        String reason = json.writeValueAsString(java.util.Map.of("reason", "Verify compensating entries"));
+        mvc.perform(post(reverse).header(HttpHeaders.AUTHORIZATION, alice).header("Idempotency-Key", "gold-reversal")
+                .contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isForbidden());
+        var response = mvc.perform(post(reverse).header(HttpHeaders.AUTHORIZATION, reviewer).header("Idempotency-Key", "gold-reversal")
+                .contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.reversalOf").value(id)).andExpect(jsonPath("$.entries.length()").value(2))
+            .andReturn().getResponse();
+        String reversal = json.readTree(response.getContentAsByteArray()).get("transferId").asText();
+        mvc.perform(post(reverse).header(HttpHeaders.AUTHORIZATION, reviewer).header("Idempotency-Key", "gold-reversal")
+                .contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.transferId").value(reversal));
+        mvc.perform(get("/api/transfers/{id}", id).header(HttpHeaders.AUTHORIZATION, alice))
+            .andExpect(jsonPath("$.status").value("COMPLETED")).andExpect(jsonPath("$.entries.length()").value(2));
+        org.assertj.core.api.Assertions.assertThat(balance(source)).isEqualByComparingTo("1000.00");
+        org.assertj.core.api.Assertions.assertThat(balance(target)).isEqualByComparingTo("250.00");
+        mvc.perform(get("/api/admin/audit-events").param("objectId", id).header(HttpHeaders.AUTHORIZATION, reviewer))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(3));
     }
 
     private java.math.BigDecimal balance(String account) {

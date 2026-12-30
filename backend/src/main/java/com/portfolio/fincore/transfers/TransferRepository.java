@@ -16,7 +16,7 @@ class TransferRepository {
         rs.getObject("id", UUID.class), rs.getObject("source_id", UUID.class),
         rs.getObject("destination_id", UUID.class), rs.getBigDecimal("amount").toPlainString(),
         rs.getString("currency"), rs.getString("status"), rs.getString("rejection_code"),
-        rs.getTimestamp("created_at").toInstant(), List.of());
+        rs.getTimestamp("created_at").toInstant(), rs.getObject("reversal_of", UUID.class), List.of());
 
     private final JdbcTemplate jdbc;
 
@@ -58,14 +58,14 @@ class TransferRepository {
             """, balance, account.id(), account.version()) == 1;
     }
 
-    void save(TransferView transfer, UUID owner, String key) {
+    void save(TransferView transfer, UUID owner, String key, String reason) {
         jdbc.update("""
             INSERT INTO transfers (id, owner_id, source_id, destination_id, amount, currency, status,
-                                   rejection_code, idempotency_key, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                   rejection_code, idempotency_key, created_at, reversal_of, reversal_reason)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, transfer.transferId(), owner, transfer.sourceId(), transfer.destinationId(),
             new BigDecimal(transfer.amount()), transfer.currency(), transfer.status(), transfer.rejectionCode(),
-            key, Timestamp.from(transfer.createdAt()));
+            key, Timestamp.from(transfer.createdAt()), transfer.reversalOf(), reason);
     }
 
     void append(UUID transferId, TransferView.Entry entry, Instant createdAt) {
@@ -77,6 +77,15 @@ class TransferRepository {
 
     Optional<TransferView> find(UUID id) {
         return jdbc.query("SELECT * FROM transfers WHERE id = ?", TRANSFER, id).stream().findFirst();
+    }
+
+    Optional<TransferView> lockTransfer(UUID id) {
+        return jdbc.query("SELECT * FROM transfers WHERE id = ? FOR NO KEY UPDATE", TRANSFER, id).stream().findFirst();
+    }
+
+    boolean hasReversal(UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM transfers WHERE reversal_of = ?)", Boolean.class, id));
     }
 
     List<TransferView.Entry> entries(UUID id) {

@@ -6,6 +6,8 @@ flowchart LR
     Proxy --> API[Spring Boot modular monolith]
     API -->|Spring Data JPA| PostgreSQL[(PostgreSQL)]
     API -->|Flyway at boot| PostgreSQL
+    API -->|Published outbox events| Kafka[(Kafka)]
+    Kafka -->|At-least-once delivery| API
 ```
 
 Iron uses Spring Security bearer authentication with an expiring JWT and an explicit issuer. The browser keeps the token in memory, and each account query is scoped to the authenticated subject UUID. Refreshing the page requires a new sign-in.

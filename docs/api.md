@@ -23,6 +23,8 @@ Login returns 400 for malformed input and 401 for invalid credentials. Account r
 | GET /api/transfers/{id} | Participant or reviewer | Transfer ID | 200 transfer detail and ledger entries |
 | GET /api/accounts/{id}/transactions | Owner | Page, size and optional inclusive UTC dates `from` and `through` | 200 page with a stable date and ID sort |
 | POST /api/admin/transfers/{id}/reverse | Reviewer or admin | New `Idempotency-Key` and reason | 201 compensating transfer |
-| GET /api/admin/risk-flags | Reviewer or admin | Page, size and review status | 200 risk flag page |
+| GET /api/admin/risk-flags | Reviewer or admin | Page, size and status PENDING, REVIEWED or ALL | 200 risk flag page |
+| POST /api/admin/risk-flags/{id}/review | Reviewer or admin | Flag ID | 200 reviewed flag |
+| GET /api/admin/audit-events | Reviewer or admin | Page, size and optional objectId | 200 audit event page |
 
 Silver returns HTTP 200 for replay of the same transfer for an identical owner, key and canonical payload. A different payload with the same key returns 409 `IDEMPOTENCY_CONFLICT`. Inaccessible resources return 404 and insufficient role returns 403.

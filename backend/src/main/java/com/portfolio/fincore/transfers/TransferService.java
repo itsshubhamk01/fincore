@@ -1,6 +1,7 @@
 package com.portfolio.fincore.transfers;
 
 import com.portfolio.fincore.common.ApiException;
+import com.portfolio.fincore.operations.TransferEvents;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -21,8 +22,11 @@ class TransferService {
     private static final BigDecimal LIMIT = new BigDecimal("99999999999999999.99");
     private final TransferRepository repository;
 
-    TransferService(TransferRepository repository) {
+    private final TransferEvents events;
+
+    TransferService(TransferRepository repository, TransferEvents events) {
         this.repository = repository;
+        this.events = events;
     }
 
     record Creation(TransferView transfer, boolean replay) {}
@@ -36,18 +40,41 @@ class TransferService {
         UUID transferId = UUID.randomUUID();
         String hash = fingerprint("transfer|" + request.sourceId() + "|" + request.destinationId()
             + "|" + amount.toPlainString() + "|" + request.currency());
-        var previous = repository.reserve(caller, key, hash, transferId);
-        if (previous.isPresent()) {
-            if (!previous.get().hash().equals(hash)) {
-                throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", "This key already identifies a different request.");
-            }
-            return new Creation(withEntries(repository.find(previous.get().transferId()).orElseThrow()), true);
-        }
+        var replay = reserve(caller, key, hash, transferId);
+        if (replay != null) return replay;
         owned(request.sourceId(), caller);
-        var locked = repository.lockAccounts(request.sourceId(), request.destinationId());
-        var source = locked.stream().filter(account -> account.id().equals(request.sourceId()) && account.owner().equals(caller))
-            .findFirst().orElseThrow(TransferService::missing);
-        var destination = locked.stream().filter(account -> account.id().equals(request.destinationId()))
+        return execute(caller, key, transferId, request.sourceId(), request.destinationId(), amount, null, null);
+    }
+
+    @Transactional
+    Creation reverse(UUID caller, String key, UUID originalId, String suppliedReason) {
+        String reason = suppliedReason.strip();
+        UUID transferId = UUID.randomUUID();
+        var replay = reserve(caller, key, fingerprint("reversal|" + originalId + "|" + reason), transferId);
+        if (replay != null) return replay;
+        var original = repository.lockTransfer(originalId).orElseThrow(TransferService::missing);
+        if (!original.status().equals("COMPLETED") || original.reversalOf() != null || repository.hasReversal(originalId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "NOT_REVERSIBLE", "Only a completed, unreversed original transfer can be reversed.");
+        }
+        return execute(caller, key, transferId, original.destinationId(), original.sourceId(),
+            new BigDecimal(original.amount()), originalId, reason);
+    }
+
+    private Creation reserve(UUID caller, String key, String hash, UUID transferId) {
+        var previous = repository.reserve(caller, key, hash, transferId);
+        if (previous.isEmpty()) return null;
+        if (!previous.get().hash().equals(hash)) {
+            throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", "This key already identifies a different request.");
+        }
+        return new Creation(withEntries(repository.find(previous.get().transferId()).orElseThrow()), true);
+    }
+
+    private Creation execute(UUID caller, String key, UUID transferId, UUID sourceId, UUID destinationId,
+                             BigDecimal amount, UUID reversalOf, String reason) {
+        var locked = repository.lockAccounts(sourceId, destinationId);
+        var source = locked.stream().filter(account -> account.id().equals(sourceId)
+            && (reversalOf != null || account.owner().equals(caller))).findFirst().orElseThrow(TransferService::missing);
+        var destination = locked.stream().filter(account -> account.id().equals(destinationId))
             .findFirst().orElseThrow(TransferService::missing);
         BigDecimal newSource = source.balance().subtract(amount);
         BigDecimal newDestination = destination.balance().add(amount);
@@ -59,19 +86,25 @@ class TransferService {
         } else if (newDestination.compareTo(LIMIT) > 0) {
             rejection = "BALANCE_LIMIT";
         }
+        if (reversalOf != null && rejection != null) {
+            throw new ApiException(HttpStatus.CONFLICT, rejection, "The source and destination cannot complete this reversal.");
+        }
         List<TransferView.Entry> entries = rejection == null ? List.of(
             new TransferView.Entry(source.id(), "DEBIT", amount.toPlainString()),
             new TransferView.Entry(destination.id(), "CREDIT", amount.toPlainString())) : List.of();
         var result = new TransferView(transferId, source.id(), destination.id(), amount.toPlainString(),
-            request.currency(), rejection == null ? "COMPLETED" : "REJECTED", rejection,
-            Instant.now().truncatedTo(ChronoUnit.MICROS), entries);
-        repository.save(result, caller, key);
+            "INR", rejection == null ? "COMPLETED" : "REJECTED", rejection,
+            Instant.now().truncatedTo(ChronoUnit.MICROS), reversalOf, entries);
+        repository.save(result, caller, key, reason);
         if (rejection == null) {
             if (!repository.balance(source, newSource) || !repository.balance(destination, newDestination)) {
                 throw new ApiException(HttpStatus.CONFLICT, "BALANCE_CHANGED", "An account changed during the transfer.");
             }
             entries.forEach(entry -> repository.append(result.transferId(), entry, result.createdAt()));
         }
+        String action = reversalOf != null ? "TRANSFER_REVERSED" : "TRANSFER_" + result.status();
+        events.record(caller, result.transferId(), action, result.createdAt(), rejection == null);
+        if (reversalOf != null) events.record(caller, reversalOf, "REVERSAL_LINKED", result.createdAt(), false);
         return new Creation(result, false);
     }
 
@@ -86,7 +119,7 @@ class TransferService {
 
     private TransferView withEntries(TransferView transfer) {
         return new TransferView(transfer.transferId(), transfer.sourceId(), transfer.destinationId(),
-            transfer.amount(), transfer.currency(), transfer.status(), transfer.rejectionCode(), transfer.createdAt(),
+            transfer.amount(), transfer.currency(), transfer.status(), transfer.rejectionCode(), transfer.createdAt(), transfer.reversalOf(),
             repository.entries(transfer.transferId()));
     }
 

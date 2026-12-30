@@ -23,10 +23,26 @@ class TransferController {
     @PostMapping("/api/transfers")
     ResponseEntity<TransferView> create(@AuthenticationPrincipal Jwt jwt, @RequestHeader("Idempotency-Key") String key,
                         @Valid @RequestBody TransferRequest request) {
+        validateKey(key);
+        return reply(transfers.create(UUID.fromString(jwt.getSubject()), key, request));
+    }
+
+    record Reversal(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 300) String reason) {}
+
+    @PostMapping("/api/admin/transfers/{id}/reverse")
+    ResponseEntity<TransferView> reverse(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+        @RequestHeader("Idempotency-Key") String key, @Valid @RequestBody Reversal request) {
+        validateKey(key);
+        return reply(transfers.reverse(UUID.fromString(jwt.getSubject()), key, id, request.reason()));
+    }
+
+    private void validateKey(String key) {
         if (!key.matches("[A-Za-z0-9_.:-]{1,100}")) {
             throw TransferService.invalid("Supply an idempotency key of 1 to 100 allowed characters.");
         }
-        var result = transfers.create(UUID.fromString(jwt.getSubject()), key, request);
+    }
+
+    private ResponseEntity<TransferView> reply(TransferService.Creation result) {
         return ResponseEntity.status(result.replay() ? HttpStatus.OK : HttpStatus.CREATED).body(result.transfer());
     }
 
