@@ -95,6 +95,65 @@ class IronApiTest {
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
     }
 
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void bronzeTransferStatementsValidationAndOwnership() throws Exception {
+        String alice = bearer("alice@demo.example");
+        String bob = bearer("bob@demo.example");
+        String source = "20000000-0000-4000-8000-000000000001";
+        String destination = "20000000-0000-4000-8000-000000000002";
+        String body = """
+            {"sourceId":"%s","destinationId":"%s","amount":"100.00","currency":"INR"}
+            """.formatted(source, destination);
+        mvc.perform(post("/api/transfers").header(HttpHeaders.AUTHORIZATION, alice)
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+        mvc.perform(post("/api/transfers").header(HttpHeaders.AUTHORIZATION, bob)
+                .header("Idempotency-Key", "bronze-denied").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isNotFound());
+        var transfer = mvc.perform(post("/api/transfers").header(HttpHeaders.AUTHORIZATION, alice)
+                .header("Idempotency-Key", "bronze-transfer").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.entries.length()").value(2)).andReturn().getResponse();
+        String id = json.readTree(transfer.getContentAsByteArray()).get("transferId").asText();
+        mvc.perform(get("/api/transfers/{id}", id).header(HttpHeaders.AUTHORIZATION, bob))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.entries[0].side").value("DEBIT"))
+            .andExpect(jsonPath("$.entries[1].side").value("CREDIT"));
+        mvc.perform(get("/api/accounts/{id}/transactions", source).header(HttpHeaders.AUTHORIZATION, alice)
+                .param("size", "1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].transferId").value(id));
+        mvc.perform(get("/api/accounts/{id}/transactions", source).header(HttpHeaders.AUTHORIZATION, bob))
+            .andExpect(status().isNotFound());
+        mvc.perform(get("/api/accounts/me").header(HttpHeaders.AUTHORIZATION, alice))
+            .andExpect(jsonPath("$[0].availableBalance").value("900.00"));
+        mvc.perform(get("/api/accounts/me").header(HttpHeaders.AUTHORIZATION, bob))
+            .andExpect(jsonPath("$[0].availableBalance").value("350.00"));
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void bronzeRegistersAndOpensAnAccount() throws Exception {
+        String email = "bronze-new@demo.example";
+        String credentials = json.writeValueAsString(java.util.Map.of("email", email, "password", "DemoBank!2026"));
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(credentials))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.role").value("CUSTOMER"));
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(credentials))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("EMAIL_IN_USE"));
+        String auth = bearer(email);
+        mvc.perform(post("/api/accounts").header(HttpHeaders.AUTHORIZATION, auth)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"currency\":\"INR\"}"))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.availableBalance").value("0.00"));
+        mvc.perform(get("/api/accounts/me").header(HttpHeaders.AUTHORIZATION, auth))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+    }
+
+    private String bearer(String email) throws Exception {
+        var response = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("email", email, "password", "DemoBank!2026"))))
+            .andExpect(status().isOk()).andReturn().getResponse();
+        return "Bearer " + json.readTree(response.getContentAsByteArray()).get("accessToken").asText();
+    }
+
     private void assertSingleAccount(String email, String maskedNumber, String balance) throws Exception {
         var login = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(java.util.Map.of("email", email, "password", "DemoBank!2026"))))

@@ -109,3 +109,20 @@ input, select { width: 100%; min-height: 46px; padding: .65rem .75rem; border: 1
   .sidebar-footer { margin: 0 0 0 auto; }
   .sidebar-footer span { display: none; }
 }
+
+.feature-icon { display: inline-block; vertical-align: middle; object-fit: contain; }
+.sidebar nav a { display: flex; align-items: center; gap: .65rem; }
+.sidebar nav .feature-icon { width: 20px; height: 20px; }
+.page-header .feature-icon, .form-card > .feature-icon { width: 36px; height: 36px; margin-bottom: .6rem; }
+.page-actions, .account-actions, .pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.account-actions { margin-top: 1.2rem; overflow-wrap: anywhere; }
+.account-actions details { font-size: .86rem; }
+.register-link { margin-top: 1.25rem; }
+fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 1rem; min-inline-size: 0; }
+.filter-form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); align-items: end; margin-bottom: 1rem; }
+.table-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; overflow-wrap: anywhere; }
+table caption { text-align: left; font-weight: 650; margin-block: .5rem; }
+th, td { text-align: left; padding: .75rem .5rem; border-bottom: 1px solid var(--line); }
+.pagination { margin-top: 1rem; }
+button:disabled { cursor: not-allowed; }

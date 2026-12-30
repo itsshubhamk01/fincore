@@ -1,0 +1,47 @@
+package com.portfolio.fincore.transfers;
+
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.validation.Valid;
+import java.time.LocalDate;
+import java.util.UUID;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@SecurityRequirement(name = "bearerAuth")
+class TransferController {
+    private final TransferService transfers;
+
+    TransferController(TransferService transfers) {
+        this.transfers = transfers;
+    }
+
+    @PostMapping("/api/transfers")
+    @ResponseStatus(HttpStatus.CREATED)
+    TransferView create(@AuthenticationPrincipal Jwt jwt, @RequestHeader("Idempotency-Key") String key,
+                        @Valid @RequestBody TransferRequest request) {
+        if (!key.matches("[A-Za-z0-9_.:-]{1,100}")) {
+            throw TransferService.invalid("Supply an idempotency key of 1 to 100 allowed characters.");
+        }
+        return transfers.create(UUID.fromString(jwt.getSubject()), key, request);
+    }
+
+    @GetMapping("/api/transfers/{id}")
+    TransferView get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        var roles = jwt.getClaimAsStringList("roles");
+        boolean reviewer = roles != null && (roles.contains("ADMIN") || roles.contains("REVIEWER"));
+        return transfers.get(id, UUID.fromString(jwt.getSubject()), reviewer);
+    }
+
+    @GetMapping("/api/accounts/{id}/transactions")
+    TransferService.Statement statement(
+        @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+        @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate through) {
+        return transfers.statement(id, UUID.fromString(jwt.getSubject()), page, size, from, through);
+    }
+}

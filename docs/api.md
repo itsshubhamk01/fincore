@@ -13,15 +13,15 @@ All routes below use JSON. The browser sends the JWT as `Authorization: Bearer <
 
 Login returns 400 for malformed input and 401 for invalid credentials. Account reads return 401 for missing, expired or invalid tokens.
 
-## Subsequent milestones
+## Bronze and subsequent contracts
 
 | Route | Access | Request | Success |
 | --- | --- | --- | --- |
 | POST /api/auth/register | Public | Email and password | 201 customer identity |
 | POST /api/accounts | Customer | INR currency | 201 account summary |
-| POST /api/transfers | Source owner | `Idempotency-Key` header and `{sourceId, destinationId, amount, currency}` | 201 `{transferId,status}` on creation |
+| POST /api/transfers | Source owner | `Idempotency-Key` header and `{sourceId, destinationId, amount, currency}` | 201 transfer detail with transferId, sourceId, destinationId, amount, currency, status, rejectionCode, createdAt and entries |
 | GET /api/transfers/{id} | Participant or reviewer | Transfer ID | 200 transfer detail and ledger entries |
-| GET /api/accounts/{id}/transactions | Owner | Page, size and allowed statement filters | 200 page with a stable date and ID sort |
+| GET /api/accounts/{id}/transactions | Owner | Page, size and optional inclusive UTC dates `from` and `through` | 200 page with a stable date and ID sort |
 | POST /api/admin/transfers/{id}/reverse | Reviewer or admin | New `Idempotency-Key` and reason | 201 compensating transfer |
 | GET /api/admin/risk-flags | Reviewer or admin | Page, size and review status | 200 risk flag page |
 

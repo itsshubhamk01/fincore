@@ -7,6 +7,10 @@ import { RequestError } from './components/RequestError'
 import { Accounts } from './features/accounts/Accounts'
 import { SignIn } from './features/auth/SignIn'
 import { TransferPreview } from './features/transfers/TransferPreview'
+import { Icon } from './components/Icon'
+import { Register } from './features/auth/Register'
+import { Statement } from './features/accounts/Statement'
+import { Transaction } from './features/transfers/Transaction'
 import './styles.css'
 
 const emptyDraft = { sourceId: '', destinationId: '', amount: '' }
@@ -35,7 +39,7 @@ function Workspace({ session, signOut, expire, draft, setDraft }: {
     return () => abort.abort()
   }, [session.accessToken, attempt, expire])
 
-  if (!['/accounts', '/transfers/new'].includes(location.pathname)) return <Navigate to="/accounts" replace />
+  if (!/^\/(accounts(\/[^/]+\/transactions)?|transfers\/[^/]+)$/.test(location.pathname)) return <Navigate to="/accounts" replace />
 
   return (
     <div className="workspace">
@@ -43,8 +47,8 @@ function Workspace({ session, signOut, expire, draft, setDraft }: {
       <aside className="sidebar">
         <Brand />
         <nav aria-label="Workspace">
-          <NavLink to="/accounts">Accounts</NavLink>
-          <NavLink to="/transfers/new">Transfer preview</NavLink>
+          <NavLink to="/accounts"><Icon name="02_wallet" />Accounts</NavLink>
+          <NavLink to="/transfers/new"><Icon name="04_transaction_swap" />Transfers</NavLink>
         </nav>
         <div className="sidebar-footer">
           <span>{session.role.toLowerCase()} · Demo</span>
@@ -52,14 +56,16 @@ function Workspace({ session, signOut, expire, draft, setDraft }: {
         </div>
       </aside>
       <main className="workspace-main" id="content" tabIndex={-1}>
-        {!state && <div role="status" className="surface">Loading accounts…</div>}
+        {!state && <div role="status" className="surface"><Icon name="30_loading_spinner" />Loading accounts…</div>}
         {state && 'error' in state && (
           <div className="surface"><RequestError error={state.error} /><button className="secondary" onClick={() => { setState(undefined); setAttempt(attempt + 1) }}>Retry</button></div>
         )}
         {state && 'accounts' in state && (
           <Routes>
-            <Route path="/accounts" element={<Accounts accounts={state.accounts} />} />
-            <Route path="/transfers/new" element={<TransferPreview accounts={state.accounts} draft={draft} onDraft={setDraft} />} />
+            <Route path="/accounts" element={<Accounts accounts={state.accounts} token={session.accessToken} refresh={() => setAttempt((value) => value + 1)} expire={expire} />} />
+            <Route path="/transfers/new" element={<TransferPreview token={session.accessToken} accounts={state.accounts} draft={draft} onDraft={setDraft} onComplete={() => setAttempt((value) => value + 1)} onExpired={expire} />} />
+            <Route path="/accounts/:id/transactions" element={<Statement key={location.pathname} token={session.accessToken} />} />
+            <Route path="/transfers/:id" element={<Transaction key={location.pathname} token={session.accessToken} />} />
           </Routes>
         )}
       </main>
@@ -94,6 +100,7 @@ function App() {
         setExpired(false)
         setSession(value)
       }} expired={expired} />} />
+      <Route path="/register" element={<Register />} />
       <Route path="*" element={<Navigate to="/sign-in" replace />} />
     </Routes>
   )

@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { Icon } from '../../components/Icon'
 import { login, type Session } from '../../api/client'
 import { Brand } from '../../components/Brand'
 import { RequestError } from '../../components/RequestError'
 
 export function SignIn({ onSignIn, expired }: { onSignIn: (session: Session, email: string) => void; expired: boolean }) {
+  const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -40,11 +43,13 @@ export function SignIn({ onSignIn, expired }: { onSignIn: (session: Session, ema
           <p>Inspect a demo balance and preview an internal transfer using fictional accounts.</p>
         </div>
         <div className="intro-pattern" aria-hidden="true"><i /><i /><i /></div>
-        <p className="intro-footer">FinCore · Iron milestone</p>
+        <p className="intro-footer">FinCore · Fictional accounts</p>
       </section>
       <section className="sign-in-form">
         <div className="form-card">
+          <Icon name="16_padlock" />
           <h2>Sign in</h2>
+          {location.state?.registered && <p className="notice" role="status">Profile created. Sign in to open an account.</p>}
           <p className="muted">Choose Alice or Bob to fill in demo credentials.</p>
           <div className="demo-buttons">
             <button type="button" className="secondary" disabled={busy} onClick={() => fillDemo('alice')}>Use Alice</button>
@@ -57,6 +62,7 @@ export function SignIn({ onSignIn, expired }: { onSignIn: (session: Session, ema
             <label>Password<input type="password" autoComplete="current-password" maxLength={72} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
             <button className="primary" disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign in'}</button>
           </form>
+          <p className="register-link"><Link to="/register">Create a demo profile</Link></p>
         </div>
       </section>
     </main>

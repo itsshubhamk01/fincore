@@ -1,0 +1,77 @@
+package com.portfolio.fincore.transfers;
+
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.stereotype.Repository;
+
+@Repository
+class TransferRepository {
+    private static final RowMapper<TransferView> TRANSFER = (rs, row) -> new TransferView(
+        rs.getObject("id", UUID.class), rs.getObject("source_id", UUID.class),
+        rs.getObject("destination_id", UUID.class), rs.getBigDecimal("amount").toPlainString(),
+        rs.getString("currency"), rs.getString("status"), rs.getString("rejection_code"),
+        rs.getTimestamp("created_at").toInstant(), List.of());
+
+    private final JdbcTemplate jdbc;
+
+    TransferRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    record Account(UUID id, UUID owner, BigDecimal balance, String status, long version) {}
+
+    Optional<Account> account(UUID id) {
+        return jdbc.query("SELECT * FROM accounts WHERE id = ?", (rs, row) -> new Account(
+            rs.getObject("id", UUID.class), rs.getObject("owner_id", UUID.class),
+            rs.getBigDecimal("available_balance"), rs.getString("status"), rs.getLong("version")), id)
+            .stream().findFirst();
+    }
+
+    boolean balance(Account account, BigDecimal balance) {
+        return jdbc.update("""
+            UPDATE accounts SET available_balance = ?, version = version + 1 WHERE id = ? AND version = ?
+            """, balance, account.id(), account.version()) == 1;
+    }
+
+    void save(TransferView transfer, UUID owner, String key) {
+        jdbc.update("""
+            INSERT INTO transfers (id, owner_id, source_id, destination_id, amount, currency, status,
+                                   rejection_code, idempotency_key, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, transfer.transferId(), owner, transfer.sourceId(), transfer.destinationId(),
+            new BigDecimal(transfer.amount()), transfer.currency(), transfer.status(), transfer.rejectionCode(),
+            key, Timestamp.from(transfer.createdAt()));
+    }
+
+    void append(UUID transferId, TransferView.Entry entry, Instant createdAt) {
+        jdbc.update("""
+            INSERT INTO ledger_entries (id, transfer_id, account_id, side, amount, created_at) VALUES (?, ?, ?, ?, ?, ?)
+            """, UUID.randomUUID(), transferId, entry.accountId(), entry.side(), new BigDecimal(entry.amount()),
+            Timestamp.from(createdAt));
+    }
+
+    Optional<TransferView> find(UUID id) {
+        return jdbc.query("SELECT * FROM transfers WHERE id = ?", TRANSFER, id).stream().findFirst();
+    }
+
+    List<TransferView.Entry> entries(UUID id) {
+        return jdbc.query("""
+            SELECT account_id, side, amount FROM ledger_entries WHERE transfer_id = ? ORDER BY side DESC
+            """, (rs, row) -> new TransferView.Entry(rs.getObject("account_id", UUID.class),
+            rs.getString("side"), rs.getBigDecimal("amount").toPlainString()), id);
+    }
+
+    List<TransferView> statement(UUID account, Instant from, Instant through, int page, int count) {
+        return jdbc.query("""
+            SELECT * FROM transfers WHERE (source_id = ? OR destination_id = ?)
+                AND created_at >= ? AND created_at < ?
+            ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+            """, TRANSFER, account, account, Timestamp.from(from), Timestamp.from(through), count + 1, (long) page * count);
+    }
+}

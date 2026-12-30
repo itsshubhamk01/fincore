@@ -1,6 +1,6 @@
 # FinCore
 
-FinCore is a simulated banking and payment processing engine built with Java 21, Spring Boot 3.5, PostgreSQL, and React with TypeScript. **Iron is complete.** The local demo lets Alice and Bob sign in, see their own persisted balances, and preview an internal transfer.
+FinCore is a simulated banking and payment processing engine built with Java 21, Spring Boot 3.5, PostgreSQL, and React with TypeScript. **Bronze is complete.** The demo supports registration, account opening, internal transfers, statements and transaction details with the supplied FinCore icons.
 
 See the [architecture](docs/architecture.md), [API contract](docs/api.md), and [milestone plan](PLAN.md).
 
@@ -49,9 +49,10 @@ Stop the API and web terminals with Ctrl+C, then run `docker compose down` from 
 
 ## Demo walkthrough
 
-1. Open the web app, select **Use Alice**, then **Sign in**. Verify account ending **0001** shows **INR 1,000.00**.
-2. Select **Preview transfer**, enter Bob’s account ID `20000000-0000-4000-8000-000000000002` and amount `100.00`, then select **Review transfer**. Repeating review with the same draft retains the draft reference. Iron only previews transfers.
-3. Sign out and use **Use Bob** to confirm account ending **0002** shows **INR 250.00**.
+1. Open the web app, select **Use Alice**, then **Sign in**. On a fresh database, account ending **0001** starts with **INR 1,000.00**.
+2. Select **Preview transfer**, enter Bob’s account ID `20000000-0000-4000-8000-000000000002` and amount `100.00`, then select **Review transfer** and **Confirm transfer**. The detail page shows the debit and credit.
+3. Open the account statement to verify the transfer. Sign out and use **Use Bob** to verify the incoming transfer and **INR 350.00** after one transfer on a fresh database.
+4. Try an amount greater than the available balance. FinCore records a rejected transfer with no ledger entries or balance changes.
 
 The fictional email addresses are `alice@demo.example` and `bob@demo.example`. Both use `DemoBank!2026`. Flyway seeds them only with the demo profile. Use a dedicated local database for demo data and keep the demo profile enabled for that database.
 
@@ -78,6 +79,12 @@ docker compose exec -T postgres psql -U fincore -d fincore \
 | Frontend | Lockfile install, TypeScript check and production build passed. |
 | Browser | Both Playwright smoke tests passed on installed Edge with the live API. Tests cover demo sign-in, account isolation, invalid credentials, a mobile-width sign-out, and a stable transfer preview reference. |
 
+## Bronze verification
+
+PostgreSQL applied V3. Maven verification passed all 7 tests, including a successful INR 100.00 transfer (Alice 900.00, Bob 350.00), balanced ledger entries, registration, account opening, ownership and missing headers. The production frontend bundle built successfully. All 3 Playwright tests passed in Edge against the live API, including registration and a rejected transfer that appeared in a statement.
+
+The UI uses SVGs supplied in the FinCore icon archive. Bronze requires the idempotency header. Same-key replay and concurrency guarantees arrive in Silver.
+
 ## Roadmap
 
-Bronze adds account and transfer operations, statements, registration, validation and the ledger. Silver adds concurrency and idempotency guarantees. Gold adds Kafka delivery, risk review, auditing and reversals. Platinum adds integration and operational verification. Diamond adds the full container demo, staging and portfolio evidence.
+Silver adds concurrency and idempotency guarantees. Gold adds Kafka delivery, risk review, auditing and reversals. Platinum adds integration and operational verification. Diamond adds the full container demo, staging and portfolio evidence.

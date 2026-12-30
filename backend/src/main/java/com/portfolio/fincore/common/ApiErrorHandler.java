@@ -16,7 +16,9 @@ class ApiErrorHandler {
         return ResponseEntity.status(error.status()).body(ApiError.from(request, error.code(), error.getMessage()));
     }
 
-    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
+    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
+        org.springframework.web.bind.ServletRequestBindingException.class,
+        org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
     ResponseEntity<ApiError> invalidInput(HttpServletRequest request) {
         return ResponseEntity.badRequest().body(ApiError.from(request, "INVALID_INPUT", "Check the request fields."));
     }
