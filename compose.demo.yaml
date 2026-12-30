@@ -7,6 +7,7 @@ services:
       DB_USER: ${DB_USER:-fincore}
       DB_PASSWORD: ${DB_PASSWORD:-fincore-local-demo}
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?Create .env and configure JWT_SIGNING_KEY}
+      FINCORE_WEB_ORIGIN: ${FINCORE_WEB_ORIGIN:-}
       SPRING_PROFILES_ACTIVE: demo,kafka,metrics
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     ports:

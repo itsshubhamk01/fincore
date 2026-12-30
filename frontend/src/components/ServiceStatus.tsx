@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { apiUrl } from '../api/client'
 import { Icon } from './Icon'
 
 export function ServiceStatus() {
@@ -7,7 +8,7 @@ export function ServiceStatus() {
     const controller = new AbortController()
     async function check() {
       try {
-        const response = await fetch('/actuator/health', { signal: controller.signal })
+        const response = await fetch(apiUrl('/actuator/health'), { signal: controller.signal })
         const health = await response.json()
         if (!controller.signal.aborted) setState(health.status === 'UP' ? 'Service online' : 'Service degraded')
       } catch {

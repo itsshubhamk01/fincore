@@ -1,0 +1,46 @@
+name: Deploy FinCore frontend
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/configure-pages@v5
+        id: pages
+      - name: Build against the hosted API
+        working-directory: frontend
+        env:
+          FINCORE_WEB_BASE: ${{ steps.pages.outputs.base_path }}/
+          VITE_FINCORE_API_ORIGIN: ${{ vars.FINCORE_API_ORIGIN }}
+        run: |
+          node --input-type=module -e '
+            const origin = new URL(process.env.VITE_FINCORE_API_ORIGIN);
+            if (origin.protocol !== "https:" || origin.origin !== process.env.VITE_FINCORE_API_ORIGIN) {
+              throw new Error("FINCORE_API_ORIGIN must be an HTTPS origin without a trailing slash");
+            }
+            const response = await fetch(new URL("/actuator/health", origin), { signal: AbortSignal.timeout(45000) });
+            if (!response.ok || (await response.json()).status !== "UP") throw new Error("Hosted FinCore API is not healthy");
+          '
+          npm ci
+          npm run build
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: frontend/dist
+      - uses: actions/deploy-pages@v4
+        id: deploy

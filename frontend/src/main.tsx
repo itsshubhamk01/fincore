@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, HashRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { ApiError, listAccounts, type Account, type Session } from './api/client'
 import { Brand } from './components/Brand'
 import { ServiceStatus } from './components/ServiceStatus'
@@ -46,7 +46,10 @@ function Workspace({ session, signOut, expire, draft, setDraft }: {
 
   return (
     <div className="workspace">
-      <a className="skip-link" href="#content">Skip to content</a>
+      <a className="skip-link" href="#content" onClick={(event) => {
+        event.preventDefault()
+        document.getElementById('content')?.focus()
+      }}>Skip to content</a>
       <aside className="sidebar">
         <Brand />
         <nav aria-label="Workspace">
@@ -115,4 +118,5 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>)
+const Router = import.meta.env.BASE_URL === '/' ? BrowserRouter : HashRouter
+createRoot(document.getElementById('root')!).render(<StrictMode><Router><App /></Router></StrictMode>)

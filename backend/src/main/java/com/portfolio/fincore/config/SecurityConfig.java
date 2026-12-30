@@ -36,7 +36,25 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 @Configuration
 class SecurityConfig {
     @Bean
-    SecurityFilterChain security(HttpSecurity http, ObjectMapper json) throws Exception {
+    SecurityFilterChain security(HttpSecurity http, ObjectMapper json,
+        @Value("${FINCORE_WEB_ORIGIN:}") String hostedOrigin) throws Exception {
+        if (!hostedOrigin.isBlank()) {
+            var origin = java.net.URI.create(hostedOrigin);
+            if (!"https".equals(origin.getScheme()) || origin.getHost() == null ||
+                origin.getUserInfo() != null || !origin.getRawPath().isEmpty() ||
+                origin.getRawQuery() != null || origin.getRawFragment() != null) {
+                throw new IllegalArgumentException("FINCORE_WEB_ORIGIN must be an HTTPS origin without a path.");
+            }
+            var cors = new org.springframework.web.cors.CorsConfiguration();
+            cors.setAllowedOrigins(java.util.List.of(hostedOrigin));
+            cors.setAllowedMethods(java.util.List.of("GET", "POST", "OPTIONS"));
+            cors.setAllowedHeaders(java.util.List.of("Authorization", "Content-Type", "Idempotency-Key"));
+            cors.setExposedHeaders(java.util.List.of("X-Request-Id"));
+            var source = new org.springframework.web.cors.UrlBasedCorsConfigurationSource();
+            source.registerCorsConfiguration("/api/**", cors);
+            source.registerCorsConfiguration("/actuator/health", cors);
+            http.cors(config -> config.configurationSource(source));
+        }
         AuthenticationEntryPoint unauthorized = (request, response, failure) -> {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.setHeader("WWW-Authenticate", "Bearer");

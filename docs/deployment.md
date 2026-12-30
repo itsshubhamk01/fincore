@@ -53,3 +53,12 @@ docker compose exec -T postgres psql -U fincore -d fincore -qAt < scripts/reconc
 ```
 
 PowerShell uses `Get-Content -Raw scripts/reconcile.sql | docker compose exec -T postgres psql -U fincore -d fincore -qAt`. Empty mismatch arrays and equal opening and available totals indicate agreement. An account mismatch compares the stored available balance with its opening balance plus net ledger movement. For databases upgraded from Gold, V7 derives the opening baseline from balances and existing entries at migration time. Historical mismatches preceding that baseline need independent opening evidence.
+
+
+## GitHub Pages and a hosted API
+
+GitHub Pages serves the browser bundle. Deploy the Java API, PostgreSQL and Kafka separately and use only fictional data. Configure the API with `FINCORE_WEB_ORIGIN=https://itsshubhamk01.github.io` to accept browser requests from Pages. The repository path belongs in the frontend base path and is omitted from the HTTPS origin. The site switches to hash routes for project Pages so direct navigation and reloads work without server rewrites.
+
+For a private reviewer demo, keep reviewer access controlled. Before exposing the API, replace well-known reviewer credentials and apply a request size limit, authentication rate limiting and HTTPS at the host ingress. Keep Prometheus and Grafana private, and use managed secrets for database and JWT configuration.
+
+After the API is healthy on HTTPS, set the repository Actions variable `FINCORE_API_ORIGIN` to its origin, select GitHub Actions as the Pages source, and run **Deploy FinCore frontend**. The workflow checks API health before publishing. The repository must be eligible for GitHub Pages. Verify browser sign-in, a fictional transfer, and the statement against the hosted API before sharing the site.

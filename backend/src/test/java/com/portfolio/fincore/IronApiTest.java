@@ -53,10 +53,27 @@ class IronApiTest {
         properties.add("spring.datasource.url", DATABASE::getJdbcUrl);
         properties.add("spring.datasource.username", DATABASE::getUsername);
         properties.add("spring.datasource.password", DATABASE::getPassword);
+        properties.add("FINCORE_WEB_ORIGIN", () -> "https://itsshubhamk01.github.io");
         byte[] key = new byte[32];
         new SecureRandom().nextBytes(key);
         properties.add("fincore.jwt.key", () -> Base64.getEncoder().encodeToString(key));
         properties.add("fincore.jwt.issuer", () -> "fincore-iron-test");
+    }
+
+    @Test
+    void hostedFrontendCorsOnlyAllowsConfiguredOrigin() throws Exception {
+        String origin = "https://itsshubhamk01.github.io";
+        for (String path : java.util.List.of("/api/transfers", "/actuator/health")) {
+            var method = path.startsWith("/api/") ? "POST" : "GET";
+            var preflight = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options(path)
+                .header("Origin", origin).header("Access-Control-Request-Method", method)
+                .header("Access-Control-Request-Headers", "authorization,idempotency-key");
+            mvc.perform(preflight).andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", origin));
+        }
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options("/api/transfers")
+                .header("Origin", "https://unrelated.example").header("Access-Control-Request-Method", "POST"))
+            .andExpect(status().isForbidden());
     }
 
     @Test

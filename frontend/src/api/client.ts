@@ -18,12 +18,18 @@ export class ApiError extends Error {
   }
 }
 
+const apiOrigin = (import.meta.env.VITE_FINCORE_API_ORIGIN || '').replace(/\/$/, '')
+
+export function apiUrl(path: string) {
+  return apiOrigin + path
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)
   headers.set('Accept', 'application/json')
   let response: Response
   try {
-    response = await fetch(path, { ...options, headers })
+    response = await fetch(apiUrl(path), { ...options, headers })
   } catch (error) {
     if (options.signal?.aborted) throw error
     throw new ApiError(0, 'NETWORK_ERROR', 'FinCore could not be reached. Check your connection and try again.')
