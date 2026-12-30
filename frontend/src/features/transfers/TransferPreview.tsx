@@ -5,7 +5,7 @@ import { Icon } from '../../components/Icon'
 import { RequestError } from '../../components/RequestError'
 import { formatMoney } from '../accounts/Accounts'
 
-type Draft = { sourceId: string; destinationId: string; amount: string }
+type Draft = { sourceId: string; destinationId: string; amount: string; requestId?: string }
 type Preview = Draft & { requestId: string }
 const uuidPattern = '[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
 const decimalPattern = '[0-9]{1,17}([.][0-9]{1,2})?'
@@ -29,7 +29,7 @@ export function TransferPreview({ token, accounts, draft, onDraft, onComplete, o
   const source = active.find((account) => account.id === sourceId)
 
   function change(field: keyof Draft, value: string) {
-    onDraft({ ...draft, [field]: value })
+    onDraft({ ...draft, [field]: value, requestId: undefined })
     setError(undefined)
     setPreview(undefined)
     setSubmitted(false)
@@ -42,18 +42,21 @@ export function TransferPreview({ token, accounts, draft, onDraft, onComplete, o
       setError(new ApiError(400, 'INVALID_INPUT', 'Use a different destination and an amount greater than zero.'))
       return
     }
-    setPreview((current) => current ?? { sourceId, destinationId, amount: draft.amount, requestId: crypto.randomUUID() })
+    const reviewed = { sourceId, destinationId, amount: draft.amount, requestId: draft.requestId ?? crypto.randomUUID() }
+    onDraft(reviewed)
+    setPreview(reviewed)
     setError(undefined)
   }
 
   async function send() {
-    if (!preview || submitting.current || submitted) return
+    if (!preview || submitting.current) return
     submitting.current = true
     setBusy(true)
     setError(undefined)
     try {
       const response = await createTransfer(token, preview)
       setResult(response)
+      onDraft({ sourceId, destinationId: '', amount: '' })
       onComplete()
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) onExpired()
@@ -97,7 +100,7 @@ export function TransferPreview({ token, accounts, draft, onDraft, onComplete, o
         <section className="surface" aria-live="polite">
           <h2>Review</h2>
           {error != null && <RequestError error={error} />}
-          {submitted && <p className="notice">Check your account statement before starting another transfer.</p>}
+          {submitted && <p className="notice">The result is unknown. Retry with the same draft reference to recover the original result.</p>}
           {preview ? <>
             <dl className="review">
               <dt>From</dt><dd>{source.maskedNumber}</dd>
@@ -105,7 +108,7 @@ export function TransferPreview({ token, accounts, draft, onDraft, onComplete, o
               <dt>Amount</dt><dd>{formatMoney(preview.amount)}</dd>
               <dt>Draft reference</dt><dd data-testid="draft-reference">{preview.requestId}</dd>
             </dl>
-            <button className="primary" disabled={busy || submitted} onClick={send}>{busy ? 'Submitting…' : 'Confirm transfer'}</button>
+            <button className="primary" disabled={busy} onClick={send}>{busy ? 'Submitting…' : submitted ? 'Retry same transfer' : 'Confirm transfer'}</button>
           </> : <p className="muted">Enter the destination and amount to see your review.</p>}
         </section>
       </div>}

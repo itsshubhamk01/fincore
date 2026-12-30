@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -20,13 +21,13 @@ class TransferController {
     }
 
     @PostMapping("/api/transfers")
-    @ResponseStatus(HttpStatus.CREATED)
-    TransferView create(@AuthenticationPrincipal Jwt jwt, @RequestHeader("Idempotency-Key") String key,
+    ResponseEntity<TransferView> create(@AuthenticationPrincipal Jwt jwt, @RequestHeader("Idempotency-Key") String key,
                         @Valid @RequestBody TransferRequest request) {
         if (!key.matches("[A-Za-z0-9_.:-]{1,100}")) {
             throw TransferService.invalid("Supply an idempotency key of 1 to 100 allowed characters.");
         }
-        return transfers.create(UUID.fromString(jwt.getSubject()), key, request);
+        var result = transfers.create(UUID.fromString(jwt.getSubject()), key, request);
+        return ResponseEntity.status(result.replay() ? HttpStatus.OK : HttpStatus.CREATED).body(result.transfer());
     }
 
     @GetMapping("/api/transfers/{id}")

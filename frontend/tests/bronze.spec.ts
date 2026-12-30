@@ -17,7 +17,17 @@ test('registers, opens an account and sees a persisted rejection in its statemen
   await page.getByLabel('Destination account ID').fill('20000000-0000-4000-8000-000000000002')
   await page.getByLabel('Amount (INR)').fill('100.00')
   await page.getByRole('button', { name: 'Review transfer' }).click()
+  const lostResponse = page.waitForRequest((request) => request.url().endsWith('/api/transfers') && request.method() === 'POST')
+  await page.route('**/api/transfers', async (route) => {
+    await route.fetch()
+    await route.abort()
+  }, { times: 1 })
   await page.getByRole('button', { name: 'Confirm transfer' }).click()
+  const firstRequest = await lostResponse
+  await expect(page.getByRole('button', { name: 'Retry same transfer' })).toBeVisible()
+  const replay = page.waitForResponse((response) => response.url().endsWith('/api/transfers') && response.status() === 200)
+  await page.getByRole('button', { name: 'Retry same transfer' }).click()
+  expect((await replay).request().headers()['idempotency-key']).toBe(firstRequest.headers()['idempotency-key'])
   await expect(page.getByText('Transfer rejected')).toBeVisible()
   await page.getByRole('link', { name: 'View transaction' }).click()
   await expect(page.getByText('insufficient funds', { exact: true })).toBeVisible()

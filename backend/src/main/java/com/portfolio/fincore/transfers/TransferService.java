@@ -2,6 +2,10 @@ package com.portfolio.fincore.transfers;
 
 import com.portfolio.fincore.common.ApiException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -21,14 +25,30 @@ class TransferService {
         this.repository = repository;
     }
 
+    record Creation(TransferView transfer, boolean replay) {}
+
     @Transactional
-    TransferView create(UUID caller, String key, TransferRequest request) {
+    Creation create(UUID caller, String key, TransferRequest request) {
         BigDecimal amount = new BigDecimal(request.amount()).setScale(2);
         if (amount.signum() <= 0 || request.sourceId().equals(request.destinationId())) {
             throw invalid("Use a positive amount and two different accounts.");
         }
-        var source = owned(request.sourceId(), caller);
-        var destination = repository.account(request.destinationId()).orElseThrow(TransferService::missing);
+        UUID transferId = UUID.randomUUID();
+        String hash = fingerprint("transfer|" + request.sourceId() + "|" + request.destinationId()
+            + "|" + amount.toPlainString() + "|" + request.currency());
+        var previous = repository.reserve(caller, key, hash, transferId);
+        if (previous.isPresent()) {
+            if (!previous.get().hash().equals(hash)) {
+                throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", "This key already identifies a different request.");
+            }
+            return new Creation(withEntries(repository.find(previous.get().transferId()).orElseThrow()), true);
+        }
+        owned(request.sourceId(), caller);
+        var locked = repository.lockAccounts(request.sourceId(), request.destinationId());
+        var source = locked.stream().filter(account -> account.id().equals(request.sourceId()) && account.owner().equals(caller))
+            .findFirst().orElseThrow(TransferService::missing);
+        var destination = locked.stream().filter(account -> account.id().equals(request.destinationId()))
+            .findFirst().orElseThrow(TransferService::missing);
         BigDecimal newSource = source.balance().subtract(amount);
         BigDecimal newDestination = destination.balance().add(amount);
         String rejection = null;
@@ -42,7 +62,7 @@ class TransferService {
         List<TransferView.Entry> entries = rejection == null ? List.of(
             new TransferView.Entry(source.id(), "DEBIT", amount.toPlainString()),
             new TransferView.Entry(destination.id(), "CREDIT", amount.toPlainString())) : List.of();
-        var result = new TransferView(UUID.randomUUID(), source.id(), destination.id(), amount.toPlainString(),
+        var result = new TransferView(transferId, source.id(), destination.id(), amount.toPlainString(),
             request.currency(), rejection == null ? "COMPLETED" : "REJECTED", rejection,
             Instant.now().truncatedTo(ChronoUnit.MICROS), entries);
         repository.save(result, caller, key);
@@ -52,7 +72,7 @@ class TransferService {
             }
             entries.forEach(entry -> repository.append(result.transferId(), entry, result.createdAt()));
         }
-        return result;
+        return new Creation(result, false);
     }
 
     @Transactional(readOnly = true)
@@ -61,9 +81,13 @@ class TransferService {
         if (!reviewer && !isOwner(transfer.sourceId(), caller) && !isOwner(transfer.destinationId(), caller)) {
             throw missing();
         }
+        return withEntries(transfer);
+    }
+
+    private TransferView withEntries(TransferView transfer) {
         return new TransferView(transfer.transferId(), transfer.sourceId(), transfer.destinationId(),
             transfer.amount(), transfer.currency(), transfer.status(), transfer.rejectionCode(), transfer.createdAt(),
-            repository.entries(id));
+            repository.entries(transfer.transferId()));
     }
 
     record Statement(List<TransferView> items, int page, int size, boolean hasNext) {}
@@ -92,6 +116,15 @@ class TransferService {
     private TransferRepository.Account owned(UUID id, UUID caller) {
         return repository.account(id).filter(account -> account.owner().equals(caller))
             .orElseThrow(TransferService::missing);
+    }
+
+    private static String fingerprint(String canonical) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException failure) {
+            throw new IllegalStateException("Java does not provide SHA-256", failure);
+        }
     }
 
     static ApiException missing() {

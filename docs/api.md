@@ -25,4 +25,4 @@ Login returns 400 for malformed input and 401 for invalid credentials. Account r
 | POST /api/admin/transfers/{id}/reverse | Reviewer or admin | New `Idempotency-Key` and reason | 201 compensating transfer |
 | GET /api/admin/risk-flags | Reviewer or admin | Page, size and review status | 200 risk flag page |
 
-Silver adds replay of the same transfer for an identical owner, key and canonical payload. A different payload with the same key returns 409 `IDEMPOTENCY_CONFLICT`. Inaccessible resources return 404 and insufficient role returns 403.
+Silver returns HTTP 200 for replay of the same transfer for an identical owner, key and canonical payload. A different payload with the same key returns 409 `IDEMPOTENCY_CONFLICT`. Inaccessible resources return 404 and insufficient role returns 403.

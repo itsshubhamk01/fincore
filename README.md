@@ -1,6 +1,6 @@
 # FinCore
 
-FinCore is a simulated banking and payment processing engine built with Java 21, Spring Boot 3.5, PostgreSQL, and React with TypeScript. **Bronze is complete.** The demo supports registration, account opening, internal transfers, statements and transaction details with the supplied FinCore icons.
+FinCore is a simulated banking and payment processing engine built with Java 21, Spring Boot 3.5, PostgreSQL, and React with TypeScript. **Silver is complete.** The demo supports registration, account opening, internal transfers, statements and transaction details with the supplied FinCore icons.
 
 See the [architecture](docs/architecture.md), [API contract](docs/api.md), and [milestone plan](PLAN.md).
 
@@ -83,8 +83,12 @@ docker compose exec -T postgres psql -U fincore -d fincore \
 
 PostgreSQL applied V3. Maven verification passed all 7 tests, including a successful INR 100.00 transfer (Alice 900.00, Bob 350.00), balanced ledger entries, registration, account opening, ownership and missing headers. The production frontend bundle built successfully. All 3 Playwright tests passed in Edge against the live API, including registration and a rejected transfer that appeared in a statement.
 
-The UI uses SVGs supplied in the FinCore icon archive. Bronze requires the idempotency header. Same-key replay and concurrency guarantees arrive in Silver.
+The UI uses SVGs supplied in the FinCore icon archive. Bronze introduced the idempotency header.
+
+## Silver verification
+
+PostgreSQL applied V4. All 9 backend tests passed. Two competing debits on an isolated account produced one completion and one rejection. A forced credit-ledger failure rolled back both balances and released the request key. An identical replay returned the same transfer, equivalent decimal input matched the original hash, and a changed amount returned HTTP 409. All 3 Edge tests passed, including retry with the same key after a committed response was dropped. The packaged API and frontend build succeeded.
 
 ## Roadmap
 
-Silver adds concurrency and idempotency guarantees. Gold adds Kafka delivery, risk review, auditing and reversals. Platinum adds integration and operational verification. Diamond adds the full container demo, staging and portfolio evidence.
+Gold adds Kafka delivery, risk review, auditing and reversals. Platinum adds integration and operational verification. Diamond adds the full container demo, staging and portfolio evidence.

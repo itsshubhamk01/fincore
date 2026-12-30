@@ -13,7 +13,7 @@ import { Statement } from './features/accounts/Statement'
 import { Transaction } from './features/transfers/Transaction'
 import './styles.css'
 
-const emptyDraft = { sourceId: '', destinationId: '', amount: '' }
+const emptyDraft: { sourceId: string; destinationId: string; amount: string; requestId?: string } = { sourceId: '', destinationId: '', amount: '' }
 
 function Workspace({ session, signOut, expire, draft, setDraft }: {
   session: Session

@@ -26,11 +26,30 @@ class TransferRepository {
 
     record Account(UUID id, UUID owner, BigDecimal balance, String status, long version) {}
 
+    private static final RowMapper<Account> ACCOUNT = (rs, row) -> new Account(
+        rs.getObject("id", UUID.class), rs.getObject("owner_id", UUID.class),
+        rs.getBigDecimal("available_balance"), rs.getString("status"), rs.getLong("version"));
+
     Optional<Account> account(UUID id) {
-        return jdbc.query("SELECT * FROM accounts WHERE id = ?", (rs, row) -> new Account(
-            rs.getObject("id", UUID.class), rs.getObject("owner_id", UUID.class),
-            rs.getBigDecimal("available_balance"), rs.getString("status"), rs.getLong("version")), id)
-            .stream().findFirst();
+        return jdbc.query("SELECT * FROM accounts WHERE id = ?", ACCOUNT, id).stream().findFirst();
+    }
+
+    List<Account> lockAccounts(UUID source, UUID destination) {
+        return jdbc.query("SELECT * FROM accounts WHERE id IN (?, ?) ORDER BY id FOR UPDATE", ACCOUNT, source, destination);
+    }
+
+    record ReservedRequest(String hash, UUID transferId) {}
+
+    Optional<ReservedRequest> reserve(UUID owner, String key, String hash, UUID proposedId) {
+        int inserted = jdbc.update("""
+            INSERT INTO transfer_requests (owner_id, idempotency_key, request_hash, transfer_id)
+            VALUES (?, ?, ?, ?) ON CONFLICT (owner_id, idempotency_key) DO NOTHING
+            """, owner, key, hash, proposedId);
+        if (inserted == 1) return Optional.empty();
+        return Optional.ofNullable(jdbc.queryForObject("""
+            SELECT request_hash, transfer_id FROM transfer_requests WHERE owner_id = ? AND idempotency_key = ?
+            """, (rs, row) -> new ReservedRequest(rs.getString("request_hash"),
+            rs.getObject("transfer_id", UUID.class)), owner, key));
     }
 
     boolean balance(Account account, BigDecimal balance) {

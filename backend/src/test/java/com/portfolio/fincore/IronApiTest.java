@@ -34,6 +34,7 @@ class IronApiTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JwtEncoder encoder;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @DynamicPropertySource
     static void signingKey(DynamicPropertyRegistry properties) {
@@ -147,6 +148,89 @@ class IronApiTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
     }
 
+    @Test
+    void silverSerializesCompetingDebitsAndReplaysCanonicalRequest() throws Exception {
+        String owner = fixtureOwner();
+        String alice = "Bearer " + token("fincore-iron-test", Instant.now().plusSeconds(300), owner);
+        String source = fixtureAccount(owner, "150.00");
+        String target = fixtureAccount(fixtureOwner(), "0.00");
+        String keyA = java.util.UUID.randomUUID().toString();
+        String keyB = java.util.UUID.randomUUID().toString();
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = pool.submit(() -> { start.await(); return submit(alice, keyA, source, target, "100", 201); });
+            var second = pool.submit(() -> { start.await(); return submit(alice, keyB, source, target, "100", 201); });
+            start.countDown();
+            var a = first.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            var b = second.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            org.assertj.core.api.Assertions.assertThat(java.util.List.of(a.get("status").asText(), b.get("status").asText()))
+                .containsExactlyInAnyOrder("COMPLETED", "REJECTED");
+            var replay = submit(alice, keyA, source, target, "100.00", 200);
+            org.assertj.core.api.Assertions.assertThat(replay.get("transferId")).isEqualTo(a.get("transferId"));
+            org.assertj.core.api.Assertions.assertThat(submit(alice, keyA, source, target, "99", 409).get("code").asText())
+                .isEqualTo("IDEMPOTENCY_CONFLICT");
+            org.assertj.core.api.Assertions.assertThat(balance(source)).isEqualByComparingTo("50.00");
+            org.assertj.core.api.Assertions.assertThat(balance(target)).isEqualByComparingTo("100.00");
+            String completed = a.get("status").asText().equals("COMPLETED") ? a.get("transferId").asText() : b.get("transferId").asText();
+            Integer entryCount = jdbc.queryForObject("SELECT count(*) FROM ledger_entries WHERE transfer_id = ?::uuid", Integer.class, completed);
+            org.assertj.core.api.Assertions.assertThat(entryCount).isEqualTo(2);
+        }
+    }
+
+    @Test
+    void silverRollsBackDebitAfterLedgerWriteFailure() throws Exception {
+        String owner = fixtureOwner();
+        String alice = "Bearer " + token("fincore-iron-test", Instant.now().plusSeconds(300), owner);
+        String source = fixtureAccount(owner, "150.00");
+        String target = fixtureAccount(fixtureOwner(), "0.00");
+        String key = java.util.UUID.randomUUID().toString();
+        String constraint = "test_" + key.replace("-", "");
+        jdbc.execute("ALTER TABLE ledger_entries ADD CONSTRAINT " + constraint +
+            " CHECK (account_id <> '" + target + "'::uuid) NOT VALID");
+        try {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> submit(alice, key, source, target, "100", 201))
+                .hasRootCauseInstanceOf(org.postgresql.util.PSQLException.class);
+            org.assertj.core.api.Assertions.assertThat(balance(source)).isEqualByComparingTo("150.00");
+            org.assertj.core.api.Assertions.assertThat(balance(target)).isEqualByComparingTo("0.00");
+            Integer count = jdbc.queryForObject("SELECT count(*) FROM transfer_requests WHERE idempotency_key = ?", Integer.class, key);
+            org.assertj.core.api.Assertions.assertThat(count).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE ledger_entries DROP CONSTRAINT " + constraint);
+        }
+        submit(alice, key, source, target, "100", 201);
+        org.assertj.core.api.Assertions.assertThat(balance(source)).isEqualByComparingTo("50.00");
+    }
+
+    private java.math.BigDecimal balance(String account) {
+        return jdbc.queryForObject("SELECT available_balance FROM accounts WHERE id = ?::uuid", java.math.BigDecimal.class, account);
+    }
+
+    private String fixtureOwner() {
+        String id = java.util.UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO users (id, email, password_hash, role) VALUES (?::uuid, ?, ?, 'CUSTOMER')",
+            id, "test-" + id + "@demo.example", "{disabled}");
+        return id;
+    }
+
+    private String fixtureAccount(String owner, String amount) {
+        String id = java.util.UUID.randomUUID().toString();
+        jdbc.update("""
+            INSERT INTO accounts (id, owner_id, account_number, currency, available_balance, status)
+            VALUES (?::uuid, ?::uuid, '79' || lpad(nextval('demo_account_number')::text, 14, '0'), 'INR', ?::numeric, 'ACTIVE')
+            """, id, owner, amount);
+        return id;
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode submit(String auth, String key, String source,
+        String destination, String amount, int expectedStatus) throws Exception {
+        String payload = json.writeValueAsString(java.util.Map.of(
+            "sourceId", source, "destinationId", destination, "amount", amount, "currency", "INR"));
+        var response = mvc.perform(post("/api/transfers").header(HttpHeaders.AUTHORIZATION, auth)
+                .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().is(expectedStatus)).andReturn().getResponse();
+        return json.readTree(response.getContentAsByteArray());
+    }
+
     private String bearer(String email) throws Exception {
         var response = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(java.util.Map.of("email", email, "password", "DemoBank!2026"))))
@@ -171,8 +255,12 @@ class IronApiTest {
     }
 
     private String token(String issuer, Instant expiresAt) {
+        return token(issuer, expiresAt, "10000000-0000-4000-8000-000000000001");
+    }
+
+    private String token(String issuer, Instant expiresAt, String subject) {
         var claims = JwtClaimsSet.builder().issuer(issuer)
-            .subject("10000000-0000-4000-8000-000000000001")
+            .subject(subject).claim("roles", java.util.List.of("CUSTOMER"))
             .expiresAt(expiresAt).build();
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
             .getTokenValue();
