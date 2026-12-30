@@ -2,6 +2,7 @@ package com.portfolio.fincore.transfers;
 
 import com.portfolio.fincore.common.ApiException;
 import com.portfolio.fincore.operations.TransferEvents;
+import com.portfolio.fincore.operations.BankMetrics;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -24,9 +25,12 @@ class TransferService {
 
     private final TransferEvents events;
 
-    TransferService(TransferRepository repository, TransferEvents events) {
+    private final BankMetrics metrics;
+
+    TransferService(TransferRepository repository, TransferEvents events, BankMetrics metrics) {
         this.repository = repository;
         this.events = events;
+        this.metrics = metrics;
     }
 
     record Creation(TransferView transfer, boolean replay) {}
@@ -63,7 +67,9 @@ class TransferService {
     private Creation reserve(UUID caller, String key, String hash, UUID transferId) {
         var previous = repository.reserve(caller, key, hash, transferId);
         if (previous.isEmpty()) return null;
-        if (!previous.get().hash().equals(hash)) {
+        boolean conflict = !previous.get().hash().equals(hash);
+        metrics.duplicate(conflict);
+        if (conflict) {
             throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", "This key already identifies a different request.");
         }
         return new Creation(withEntries(repository.find(previous.get().transferId()).orElseThrow()), true);

@@ -7,7 +7,7 @@ test('Alice signs in, reads her balance and previews a transfer with a stable re
   await page.getByRole('button', { name: 'Sign in' }).click()
 
   await expect(page.getByRole('heading', { name: 'Accounts' })).toBeVisible()
-  await expect(page.getByText('₹1,000.00')).toBeVisible()
+  await expect(page.getByText('₹1,000.00', { exact: true }).last()).toBeVisible()
   await expect(page.getByText('•••• 0002')).toHaveCount(0)
 
   await page.getByRole('link', { name: 'Preview transfer' }).click()
@@ -33,7 +33,7 @@ test('invalid credentials keep the sign-in form and Bob receives his own account
 
   await page.getByRole('button', { name: 'Use Bob' }).click()
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByText('₹250.00')).toBeVisible()
+  await expect(page.getByText('₹250.00', { exact: true }).last()).toBeVisible()
   await expect(page.getByText('•••• 0001')).toHaveCount(0)
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()

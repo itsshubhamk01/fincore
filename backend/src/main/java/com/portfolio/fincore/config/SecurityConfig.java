@@ -63,7 +63,7 @@ class SecurityConfig {
             .authorizeHttpRequests(routes -> routes
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register").permitAll()
                 .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**",
-                    "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
+                    "/actuator/prometheus", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/accounts", "/api/transfers").hasRole("CUSTOMER")
                 .requestMatchers("/api/admin/**").hasAnyRole("REVIEWER", "ADMIN")
                 .anyRequest().authenticated())

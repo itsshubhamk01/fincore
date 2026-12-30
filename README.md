@@ -1,6 +1,6 @@
 # FinCore
 
-FinCore is a simulated banking and payment processing engine built with Java 21, Spring Boot 3.5, PostgreSQL, and React with TypeScript. **Gold is complete.** The demo supports registration, account opening, internal transfers, statements and transaction details with the supplied FinCore icons.
+FinCore is a simulated banking and payment processing engine built with Java 21, Spring Boot 3.5, PostgreSQL, and React with TypeScript. **Platinum local checks passed.** The demo supports registration, account opening, internal transfers, statements and transaction details with the supplied FinCore icons.
 
 See the [architecture](docs/architecture.md), [API contract](docs/api.md), and [milestone plan](PLAN.md).
 
@@ -72,7 +72,7 @@ During a broker outage the API keeps accepting transfers and records undelivered
 
 ## Tests
 
-- Backend from `backend/` with the demonstration database running. Run `./mvnw verify` or `.\mvnw.cmd verify`. Tests exercise the Spring REST endpoints against PostgreSQL.
+- Backend from `backend/` with Docker running. The suite starts fresh PostgreSQL and Kafka instances. Run `./mvnw verify` or `.\mvnw.cmd verify`. Tests exercise the Spring REST endpoints against PostgreSQL.
 - Frontend from `frontend/`. Run `npm run lint` for the TypeScript check and `npm run build` for the production bundle. Use `npm.cmd` on Windows if your PowerShell configuration requires it.
 - Browser smoke tests from `frontend/` with the API running. Install the test browser once with `node ./node_modules/@playwright/test/cli.js install chromium`, then run `npm test`. To use installed Edge on Windows, set `$env:PLAYWRIGHT_CHANNEL = 'msedge'` before running `npm.cmd test`.
 
@@ -99,6 +99,10 @@ PostgreSQL applied V4. All 9 backend tests passed. Two competing debits on an is
 
 PostgreSQL applied V5 and V6. Ten backend tests passed, including consumer deduplication, reviewer-only reversal, replay of a reversal and preservation of the original ledger. Four Edge smoke tests passed. With Kafka unavailable, a live INR 100.00 transfer completed and its outbox row remained pending. After the broker recovered, the flag appeared, was reviewed, and a compensating reversal restored Alice to INR 1,000.00 and Bob to INR 250.00.
 
+## Platinum verification
+
+The fresh PostgreSQL and Kafka Testcontainers suite passed 11 integration tests, including live Kafka delivery and Prometheus exposition. Lockfile install, type checks, production build and all four browser checks passed. Prometheus scraped the API, Grafana loaded the six dashboard panels, and the 100-request read benchmark recorded zero errors and 26.65 ms p95. See [operations and workload details](docs/operations.md). The GitHub Actions workflow is committed. A hosted CI run remains pending because the local repository has no configured remote.
+
 ## Roadmap
 
-Platinum adds integration and operational verification. Diamond adds the full container demo, staging and portfolio evidence.
+Diamond adds the full container demo, staging and portfolio evidence.

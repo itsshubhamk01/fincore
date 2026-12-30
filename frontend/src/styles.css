@@ -131,3 +131,8 @@ button:disabled { cursor: not-allowed; }
 .operations-panel select { margin-block: .5rem; }
 .operations-panel .notice { margin-top: 1rem; }
 .operations-panel .notice p { overflow-wrap: anywhere; }
+
+.service-status { display: flex; align-items: center; gap: .35rem; color: #c2d6c8; font-size: .75rem; }
+.service-status .feature-icon { width: 17px; height: 17px; }
+.account-total { display: flex; align-items: center; gap: .8rem; margin-bottom: 1rem; max-width: 960px; }
+.account-total strong { margin-left: .5rem; }

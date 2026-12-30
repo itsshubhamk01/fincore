@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { ApiError, listAccounts, type Account, type Session } from './api/client'
 import { Brand } from './components/Brand'
+import { ServiceStatus } from './components/ServiceStatus'
 import { RequestError } from './components/RequestError'
 import { Accounts } from './features/accounts/Accounts'
 import { SignIn } from './features/auth/SignIn'
@@ -56,6 +57,7 @@ function Workspace({ session, signOut, expire, draft, setDraft }: {
         </nav>
         <div className="sidebar-footer">
           <span>{session.role.toLowerCase()} · Demo</span>
+          <ServiceStatus />
           <button className="sign-out" onClick={signOut}>Sign out</button>
         </div>
       </aside>

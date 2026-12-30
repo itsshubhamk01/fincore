@@ -1,0 +1,25 @@
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.1
+    ports:
+      - "127.0.0.1:9091:9090"
+    volumes:
+      - ./infra/monitoring/${FINCORE_PROM_CONFIG:-prometheus-dev.yml}:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+  grafana:
+    image: grafana/grafana:12.1.1
+    depends_on: [prometheus]
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - ./infra/monitoring/datasource.yml:/etc/grafana/provisioning/datasources/fincore.yml:ro
+      - ./infra/monitoring/dashboards.yml:/etc/grafana/provisioning/dashboards/fincore.yml:ro
+      - ./infra/monitoring/fincore.json:/etc/grafana/fincore/fincore.json:ro
+      - grafana-data:/var/lib/grafana
+volumes:
+  prometheus-data:
+  grafana-data:

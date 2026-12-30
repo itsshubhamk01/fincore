@@ -27,10 +27,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@org.testcontainers.junit.jupiter.Testcontainers
+@org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability
 @SpringBootTest
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
-@ActiveProfiles("demo")
+@ActiveProfiles({"demo", "kafka", "metrics"})
 class IronApiTest {
+    @org.testcontainers.junit.jupiter.Container
+    static final org.testcontainers.containers.PostgreSQLContainer<?> DATABASE =
+        new org.testcontainers.containers.PostgreSQLContainer<>("postgres:17.10-alpine");
+    @org.testcontainers.junit.jupiter.Container
+    static final org.testcontainers.kafka.KafkaContainer BROKER =
+        new org.testcontainers.kafka.KafkaContainer("apache/kafka:4.0.1");
+
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JwtEncoder encoder;
@@ -39,6 +48,10 @@ class IronApiTest {
 
     @DynamicPropertySource
     static void signingKey(DynamicPropertyRegistry properties) {
+        properties.add("spring.kafka.bootstrap-servers", BROKER::getBootstrapServers);
+        properties.add("spring.datasource.url", DATABASE::getJdbcUrl);
+        properties.add("spring.datasource.username", DATABASE::getUsername);
+        properties.add("spring.datasource.password", DATABASE::getPassword);
         byte[] key = new byte[32];
         new SecureRandom().nextBytes(key);
         properties.add("fincore.jwt.key", () -> Base64.getEncoder().encodeToString(key));
@@ -238,6 +251,24 @@ class IronApiTest {
         org.assertj.core.api.Assertions.assertThat(balance(target)).isEqualByComparingTo("250.00");
         mvc.perform(get("/api/admin/audit-events").param("objectId", id).header(HttpHeaders.AUTHORIZATION, reviewer))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(3));
+    }
+
+    @Test
+    void platinumPublishesAcrossKafkaAndExposesMetrics() throws Exception {
+        String owner = fixtureOwner();
+        String authorization = "Bearer " + token("fincore-iron-test", Instant.now().plusSeconds(300), owner);
+        String source = fixtureAccount(owner, "100.00");
+        String destination = fixtureAccount(fixtureOwner(), "0.00");
+        String id = submit(authorization, java.util.UUID.randomUUID().toString(), source, destination, "100", 201)
+            .get("transferId").asText();
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(30)).until(() ->
+            jdbc.queryForObject("""
+                SELECT count(*) FROM outbox_events o JOIN consumed_events c ON o.id = c.id
+                WHERE o.aggregate_id = ?::uuid AND o.published_at IS NOT NULL
+                """, Integer.class, id) == 1);
+        mvc.perform(get("/actuator/prometheus")).andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                .string(org.hamcrest.Matchers.containsString("fincore_reconciliation_breaches 0.0")));
     }
 
     private java.math.BigDecimal balance(String account) {

@@ -12,7 +12,7 @@ test('registers, opens an account and sees a persisted rejection in its statemen
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.getByRole('button', { name: 'Open INR account' }).click()
-  await expect(page.getByText('₹0.00')).toBeVisible()
+  await expect(page.getByText('₹0.00', { exact: true }).last()).toBeVisible()
   await page.getByRole('link', { name: 'Preview transfer' }).click()
   await page.getByLabel('Destination account ID').fill('20000000-0000-4000-8000-000000000002')
   await page.getByLabel('Amount (INR)').fill('100.00')

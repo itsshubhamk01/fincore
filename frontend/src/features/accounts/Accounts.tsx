@@ -33,6 +33,8 @@ export function Accounts({ accounts, token, refresh, expire }: {
       else setError(failure)
     } finally { setBusy(false) }
   }
+  const cents = accounts.reduce((total, account) => total + BigInt(account.availableBalance.replace('.', '')), 0n)
+  const total = formatMoney((cents / 100n).toString() + '.' + (cents % 100n).toString().padStart(2, '0'))
   return (
     <>
       <header className="page-header">
@@ -42,6 +44,9 @@ export function Accounts({ accounts, token, refresh, expire }: {
       </header>
       {error != null && <RequestError error={error} />}
       {opened && <p className="notice" role="status">INR account opened.</p>}
+      {accounts.length > 0 && <section className="surface account-total" aria-label="Account totals">
+        <Icon name="06_analytics_chart" /><p>Across {accounts.length} {accounts.length === 1 ? 'account' : 'accounts'} <strong>{total}</strong></p>
+      </section>}
       {accounts.length ? (
         <div className="account-grid">
           {accounts.map((account) => (
